@@ -4,6 +4,8 @@ The REST service that serves an MJPEG stream of radar images.
 
 Endpoint: `http://127.0.0.1:5100?zoom=5&lat=52.26522&lon=10.52525`
 
+![example](example.png)
+
 ## Getting Started
 - Install PDM: `curl -sSL https://pdm-project.org/install.sh | bash`
 - Install python dependencies and environment: `pdm install`
