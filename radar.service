@@ -1,0 +1,14 @@
+[Unit]
+Description=RadarService
+After=network.target
+
+[Service]
+ExecStart=/home/pi/RadarService/start.sh
+WorkingDirectory=/home/pi/RadarService
+User=pi
+Environment=PYTHONUNBUFFERED=1
+Environment=PATH=/home/pi/.local/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+Restart=always
+
+[Install]
+WantedBy=multi-user.target
