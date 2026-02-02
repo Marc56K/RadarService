@@ -57,5 +57,5 @@ def get_rainviewer_radar_nowcasts(max_records: int = 5) -> list[RainViewerRecord
     # Convert to dataclass instances and sort by time
     result = sorted([RainViewerRecord(time=item["time"], path=item["path"]) for item in nowcasts], key=lambda x: x.time)
     if len(result) > max_records:
-        return result[:max_records]
+        return result[-max_records:]
     return result
