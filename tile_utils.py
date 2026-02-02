@@ -11,8 +11,6 @@ import hashlib
 from PIL import ImageDraw, ImageFont
 
 
-default_font = ImageFont.load_default().font_variant(size=24) # type: ignore
-
 @dataclass(frozen=True)
 class TileCoord:
     x: int
@@ -176,7 +174,8 @@ def image_to_jpeg(img: Image.Image, quality=90) -> io.BytesIO:
 def create_error_image(error: str) -> Image.Image:
     img = Image.new('RGB', (512, 512), color='black')
     offset: int = 10
-    for line in textwrap.wrap(error, width=40):
-        ImageDraw.Draw(img).text((10, offset), line, fill='white', font=default_font)
-        offset += 24
+    font = ImageFont.load_default().font_variant(size=30) # type: ignore
+    for line in textwrap.wrap(error, width=30):
+        ImageDraw.Draw(img).text((10, offset), line, fill='white', font=font)
+        offset += 30
     return img

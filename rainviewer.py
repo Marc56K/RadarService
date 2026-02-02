@@ -1,12 +1,13 @@
 import requests
 import logging
 from dataclasses import dataclass
-from PIL import Image, ImageOps, ImageDraw
+from PIL import Image, ImageOps, ImageDraw, ImageFont
 from datetime import datetime
 import pytz
 from openstreetmap import get_osm_tile_url
-from tile_utils import default_font, TileCoord, download_image, draw_poi_marker, get_tile_coordinates, stich_and_crop_poi
+from tile_utils import TileCoord, download_image, draw_poi_marker, get_tile_coordinates, stich_and_crop_poi
 
+default_font = ImageFont.load_default().font_variant(size=30) # type: ignore
 
 @dataclass(frozen=True)
 class RainViewerRecord:
@@ -37,7 +38,7 @@ class RainViewerRecord:
 
         return poi_img
 
-def get_rainviewer_radar_nowcasts(max_records: int = 3) -> list[RainViewerRecord]:
+def get_rainviewer_radar_nowcasts(max_records: int = 5) -> list[RainViewerRecord]:
     """
     Fetch radar nowcast data from RainViewer API.
     
@@ -50,10 +51,8 @@ def get_rainviewer_radar_nowcasts(max_records: int = 3) -> list[RainViewerRecord
     response.raise_for_status()
     
     data = response.json()
-    nowcasts = data["radar"]["nowcast"]
-
-    if not nowcasts:
-        nowcasts = data["radar"]["past"]
+    nowcasts = list(data["radar"]["past"])
+    nowcasts += list(data["radar"]["nowcast"])
     
     # Convert to dataclass instances and sort by time
     result = sorted([RainViewerRecord(time=item["time"], path=item["path"]) for item in nowcasts], key=lambda x: x.time)
