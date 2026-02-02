@@ -8,7 +8,10 @@ from io import BytesIO
 import requests
 import os
 import hashlib
-from PIL import ImageDraw
+from PIL import ImageDraw, ImageFont
+
+
+default_font = ImageFont.load_default().font_variant(size=24) # type: ignore
 
 @dataclass(frozen=True)
 class TileCoord:
@@ -132,7 +135,17 @@ def download_image(url: str, use_cache: bool) -> Image.Image:
     def download() -> Image.Image:
         logging.info(f"loading {url}")
         response = requests.get(url, headers={"User-Agent": "RadarService/0.1 (+https://example.org; contact@yourdomain.com)"})
-        response.raise_for_status()
+        try:
+            response.raise_for_status()
+        except Exception as ex:
+            content_error: str = ""
+            try:
+                content_error = response.content.decode("utf-8")
+            except:
+                pass
+            if content_error:
+                raise Exception(f"{ex} - {content_error}")
+            raise ex
         return Image.open(BytesIO(response.content))
 
     if use_cache:
@@ -155,15 +168,15 @@ def download_image(url: str, use_cache: bool) -> Image.Image:
     
     return download()
 
-def image_to_jpeg(img: Image.Image, quality=99) -> io.BytesIO:
+def image_to_jpeg(img: Image.Image, quality=90) -> io.BytesIO:
     img_io = io.BytesIO()
     img.convert('RGB').save(img_io, 'JPEG', quality=quality)
     return img_io
 
 def create_error_image(error: str) -> Image.Image:
-    img = Image.new('RGB', (256, 256), color='black')
+    img = Image.new('RGB', (512, 512), color='black')
     offset: int = 10
     for line in textwrap.wrap(error, width=40):
-        ImageDraw.Draw(img).text((10, offset), line, fill='white')
-        offset += 15
+        ImageDraw.Draw(img).text((10, offset), line, fill='white', font=default_font)
+        offset += 24
     return img

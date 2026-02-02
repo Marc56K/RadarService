@@ -9,8 +9,6 @@ from flask import request, Response, send_file, stream_with_context
 from rainviewer import get_rainviewer_radar_nowcasts
 from tile_utils import create_error_image, image_to_jpeg
 
-logger = logging.getLogger(__name__)
-
 @dataclass
 class CacheItem:
     value: Any
@@ -53,11 +51,14 @@ class Context:
 
             images: list[io.BytesIO] = []
             try:
-                for radar_record in get_rainviewer_radar_nowcasts():
+                radar_records = get_rainviewer_radar_nowcasts()
+                if not radar_records:
+                    raise Exception("no radar data")
+                for radar_record in radar_records:
                     img = radar_record.get_image(lat, lon, zoom)
                     images.append(image_to_jpeg(img))
             except Exception as ex:
-                logger.error(ex)
+                logging.error(ex)
                 img = create_error_image(str(ex))
                 images.append(image_to_jpeg(img))
 
@@ -74,7 +75,7 @@ class Endpoints(FlaskView):
     def index(self):
         lat = float(request.args.get("lat", 52.26522))
         lon = float(request.args.get("lon", 10.52525))
-        zoom = int(request.args.get("zoom", 9))
+        zoom = int(request.args.get("zoom", 7))
 
         def generate():
             while True:
@@ -95,7 +96,7 @@ class Endpoints(FlaskView):
     def still(self):
         lat = float(request.args.get("lat", 52.26522))
         lon = float(request.args.get("lon", 10.52525))
-        zoom = int(request.args.get("zoom", 9))
+        zoom = int(request.args.get("zoom", 7))
 
         images: list[io.BytesIO] = self.ctx.fetch_images(lat, lon, zoom)
         if images:
