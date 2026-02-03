@@ -1,15 +1,14 @@
 import io
-import logging
 import math
 from dataclasses import dataclass
 import textwrap
-from PIL import Image
-from io import BytesIO
-import requests
-import os
-import hashlib
-from PIL import ImageDraw, ImageFont
+from PIL import Image, ImageDraw, ImageFont
 
+@dataclass(frozen=True)
+class PointOfInterest:
+    latitude: float
+    longitude: float
+    zoom: int 
 
 @dataclass(frozen=True)
 class TileCoord:
@@ -19,21 +18,22 @@ class TileCoord:
     u: float
     v: float
 
-def get_tile_coordinates(latitude: float, longitude: float, zoom: int) -> list[TileCoord]:
+def get_tile_coordinates(poi: PointOfInterest) -> list[TileCoord]:
     """
     Convert latitude, longitude, and zoom level to OpenStreetMap tile coordinates.
     
+    Returns a list of 4 TileCoord objects representing the tile(s) containing
+    the point of interest, including neighboring tiles based on u,v position.
+    
     Args:
-        latitude: Latitude in degrees (-90 to 90)
-        longitude: Longitude in degrees (-180 to 180)
-        zoom: Zoom level (0 to 28)
+        poi: PointOfInterest with latitude, longitude, and zoom level
     
     Returns:
-        TileCoordinates dataclass with x, y, z tile coordinates and u, v position within tile
+        List of TileCoord objects sorted by x, y coordinates
     """
-    lat_rad: float = math.radians(latitude)
-    n: float = 2.0 ** zoom
-    x_float: float = (longitude + 180.0) / 360.0 * n
+    lat_rad: float = math.radians(poi.latitude)
+    n: float = 2.0 ** poi.zoom
+    x_float: float = (poi.longitude + 180.0) / 360.0 * n
     y_float: float = (1.0 - math.log(math.tan(lat_rad) + (1.0 / math.cos(lat_rad))) / math.pi) / 2.0 * n
     
     x: int = int(x_float)
@@ -41,36 +41,35 @@ def get_tile_coordinates(latitude: float, longitude: float, zoom: int) -> list[T
     u: float = x_float - x
     v: float = y_float - y
     
-    tiles = [TileCoord(x=x, y=y, z=zoom, u=u, v=v)]
+    tiles = [TileCoord(x=x, y=y, z=poi.zoom, u=u, v=v)]
 
-    if zoom == 0:
+    if poi.zoom == 0:
         return tiles
     
     if u > 0.5:
-        tiles.append(TileCoord(x=x+1, y=y, z=zoom, u=u-1, v=v))
+        tiles.append(TileCoord(x=x+1, y=y, z=poi.zoom, u=u-1, v=v))
     else:
-        tiles.append(TileCoord(x=x-1, y=y, z=zoom, u=u+1, v=v))
+        tiles.append(TileCoord(x=x-1, y=y, z=poi.zoom, u=u+1, v=v))
     
     if v > 0.5:
-        tiles.append(TileCoord(x=x, y=y+1, z=zoom, u=u, v=v-1))
+        tiles.append(TileCoord(x=x, y=y+1, z=poi.zoom, u=u, v=v-1))
     else:
-        tiles.append(TileCoord(x=x, y=y-1, z=zoom, u=u, v=v+1))
+        tiles.append(TileCoord(x=x, y=y-1, z=poi.zoom, u=u, v=v+1))
     
     if u > 0.5 and v > 0.5:
-        tiles.append(TileCoord(x=x+1, y=y+1, z=zoom, u=u-1, v=v-1))
+        tiles.append(TileCoord(x=x+1, y=y+1, z=poi.zoom, u=u-1, v=v-1))
     elif u > 0.5 and v <= 0.5:
-        tiles.append(TileCoord(x=x+1, y=y-1, z=zoom, u=u-1, v=v+1))
+        tiles.append(TileCoord(x=x+1, y=y-1, z=poi.zoom, u=u-1, v=v+1))
     elif u <= 0.5 and v > 0.5:
-        tiles.append(TileCoord(x=x-1, y=y+1, z=zoom, u=u+1, v=v-1))
+        tiles.append(TileCoord(x=x-1, y=y+1, z=poi.zoom, u=u+1, v=v-1))
     else:
-        tiles.append(TileCoord(x=x-1, y=y-1, z=zoom, u=u+1, v=v+1))
+        tiles.append(TileCoord(x=x-1, y=y-1, z=poi.zoom, u=u+1, v=v+1))
     
     return sorted(tiles, key=lambda t: (t.x, t.y))
 
-def draw_poi_marker(img: Image.Image, coord: TileCoord):
+def draw_poi_marker(img: Image.Image, coord: TileCoord, radius: float = 4):
     draw = ImageDraw.Draw(img)
     u, v = coord.u * img.width, coord.v * img.height
-    radius = 2
     draw.ellipse([u - radius, v - radius, 
                 u + radius, v + radius], outline='red', fill='red', width=2)
     
@@ -118,53 +117,6 @@ def stich_and_crop_poi(imgs: dict[TileCoord, Image.Image]) -> Image.Image:
     crop_top = int(center_y - tile_size // 2)
     
     return composite.crop((crop_left, crop_top, crop_left + tile_size, crop_top + tile_size))
-
-def download_image(url: str, use_cache: bool) -> Image.Image:
-    """
-    Download an image from a URL and return as a Pillow Image object.
-    
-    Args:
-        url: URL to the PNG image
-    
-    Returns:
-        PIL Image object
-    """
-
-    def download() -> Image.Image:
-        logging.info(f"loading {url}")
-        response = requests.get(url, headers={"User-Agent": "RadarService/0.1 (+https://example.org; contact@yourdomain.com)"})
-        try:
-            response.raise_for_status()
-        except Exception as ex:
-            content_error: str = ""
-            try:
-                content_error = response.content.decode("utf-8")
-            except:
-                pass
-            if content_error:
-                raise Exception(f"{ex} - {content_error}")
-            raise ex
-        return Image.open(BytesIO(response.content))
-
-    if use_cache:
-        cache_dir = ".image_cache"
-        if not os.path.exists(cache_dir):
-            os.makedirs(cache_dir)
-        
-        url_hash = hashlib.md5(url.encode()).hexdigest()
-        cache_file = os.path.join(cache_dir, f"{url_hash}.png")
-        
-        if os.path.exists(cache_file):
-            logging.info(f"loading {cache_file}")
-            image = Image.open(cache_file)
-            image.load()
-            return image
-        else:
-            image = download()
-            image.save(cache_file)
-            return image
-    
-    return download()
 
 def image_to_jpeg(img: Image.Image, quality=90) -> io.BytesIO:
     img_io = io.BytesIO()
