@@ -120,8 +120,7 @@ class RainViewer:
     def get_next_jpeg_image(self) -> Optional[io.BytesIO]:
         with self.lock:
             if images := self.get_jpeg_images():
-                wait_frames: int = 2
-                idx: int = min(int(time.time()) % (len(images) + wait_frames), len(images) - 1)
+                idx: int = int(time.time()) % len(images)
                 buffer: io.BytesIO = images[idx]
                 buffer.seek(0)
                 return buffer
