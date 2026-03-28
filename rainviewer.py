@@ -1,3 +1,4 @@
+from __future__ import annotations
 import io
 import logging
 from typing import Optional
@@ -11,8 +12,8 @@ from download import download_file, download_image
 from openstreetmap import load_osm_tile
 from tile_utils import PointOfInterest, TileCoord, create_error_image, draw_poi_marker, get_tile_coordinates, image_to_jpeg, stich_and_crop_poi
 
-default_font = ImageFont.load_default().font_variant(size=30) # type: ignore
-
+# default_font = ImageFont.load_default().font_variant(size=30) # type: ignore
+default_font = ImageFont.truetype("DejaVuSans.ttf", 30)
 
 @dataclass
 class RainViewerRecord:
@@ -46,7 +47,9 @@ class RainViewerRecord:
             local_tz = pytz.timezone('Europe/Berlin')
             dt = datetime.fromtimestamp(self.time, tz=local_tz)
             time_str = dt.strftime('%Y-%m-%d %H:%M:%S')
-            ImageDraw.Draw(image).text((image.width / 2, 5), time_str, fill='white', anchor="ma", stroke_width=1, stroke_fill='black', font=default_font)
+            drw = ImageDraw.Draw(image)
+            drw.text((98, 6), time_str, fill='black', font=default_font)
+            drw.text((97, 5), time_str, fill='white', font=default_font)
 
             self.image_jpeg = image_to_jpeg(image)
         except Exception as ex:
@@ -93,7 +96,8 @@ class RainViewer:
                         break
 
                     new_record = RainViewerRecord(poi=self.poi, time=item["time"], path=item["path"])
-                    if old_record := old_records_by_id.get(new_record.id):
+                    old_record = old_records_by_id.get(new_record.id)
+                    if old_record:
                         self.records.insert(0, old_record)
                     elif new_record.download_and_render():
                         self.records.insert(0, new_record)
@@ -119,7 +123,8 @@ class RainViewer:
         
     def get_next_jpeg_image(self) -> Optional[io.BytesIO]:
         with self.lock:
-            if images := self.get_jpeg_images():
+            images = self.get_jpeg_images()
+            if images:
                 idx: int = int(time.time()) % len(images)
                 buffer: io.BytesIO = images[idx]
                 buffer.seek(0)
